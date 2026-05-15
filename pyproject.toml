@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "global-workforce-productivity-framework"
+version = "0.1.0"
+description = "End-to-end People Analytics and Workforce Planning framework for a multinational chemical-mining operation."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Candidate" },
+]
+
+# ----------------------------- Tooling configuration -----------------------------
+# These blocks are the international coding standards reinforced in the
+# Dublin HDip programme. CI enforces them on every push.
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["notebooks/*.ipynb"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "SIM",  # simplify
+    "RUF",  # ruff-specific
+]
+ignore = [
+    "E501",  # line length governed by black, not ruff
+]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+disallow_any_generics = true
+warn_unused_ignores = true
+warn_return_any = true
+exclude = ["notebooks/", "tests/fixtures/"]
+
+[tool.pytest.ini_options]
+addopts = "-ra -q --strict-markers --cov=src --cov-report=term-missing --cov-fail-under=80"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+branch = true
+source = ["src"]
+omit = ["*/__init__.py"]

@@ -1,0 +1,24 @@
+# Core data + ML
+pandas==2.2.2
+numpy==1.26.4
+scikit-learn==1.5.1
+pyarrow==17.0.0
+xgboost==2.1.1            # optional alternative classifier
+shap==0.46.0              # explanation layer for the attrition model
+
+# Tooling / engineering discipline
+pydantic==2.8.2
+pydantic-settings==2.4.0
+python-dotenv==1.0.1
+
+# Test + lint (pinned, not floating, so CI is deterministic)
+pytest==8.3.2
+pytest-cov==5.0.0
+ruff==0.6.2
+black==24.8.0
+mypy==1.11.1
+pre-commit==3.8.0
+
+# Notebook + visual reproducibility (used by the EDA notebook)
+matplotlib==3.9.2
+seaborn==0.13.2

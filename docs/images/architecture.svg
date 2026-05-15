@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif">
+  <!-- Background -->
+  <rect width="1200" height="720" fill="#fafafa"/>
+
+  <!-- Title -->
+  <text x="600" y="36" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">
+    Global Workforce Productivity &amp; Analytics Framework — Architecture
+  </text>
+  <text x="600" y="58" text-anchor="middle" font-size="13" fill="#64748b">
+    Medallion architecture on Databricks with three governed consumption surfaces
+  </text>
+
+  <!-- ============================ LAYER 1: SOURCES ============================ -->
+  <rect x="40" y="90" width="1120" height="100" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="60" y="115" font-size="13" font-weight="700" fill="#475569" letter-spacing="0.6">SOURCE SYSTEMS</text>
+
+  <g>
+    <rect x="70"  y="130" width="180" height="48" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="160" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">SAP SuccessFactors / HRIS</text>
+    <text x="160" y="170" text-anchor="middle" font-size="10" fill="#64748b">Employee master · org · pay</text>
+
+    <rect x="265" y="130" width="180" height="48" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="355" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Time &amp; Attendance</text>
+    <text x="355" y="170" text-anchor="middle" font-size="10" fill="#64748b">Shifts · overtime · absence</text>
+
+    <rect x="460" y="130" width="180" height="48" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="550" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Recruitment ATS</text>
+    <text x="550" y="170" text-anchor="middle" font-size="10" fill="#64748b">Pipeline · offers · TTH</text>
+
+    <rect x="655" y="130" width="180" height="48" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="745" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Engagement Survey</text>
+    <text x="745" y="170" text-anchor="middle" font-size="10" fill="#64748b">Quarterly pulse · eNPS</text>
+
+    <rect x="850" y="130" width="180" height="48" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="940" y="153" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">SAP MRP — S&amp;OP Plan</text>
+    <text x="940" y="170" text-anchor="middle" font-size="10" fill="#64748b">Demanded FTE per role/period</text>
+  </g>
+
+  <!-- ============================ LAYER 2: DATABRICKS MEDALLION ============================ -->
+  <rect x="40" y="210" width="1120" height="200" rx="8" fill="#fff7ed" stroke="#fed7aa" stroke-width="1"/>
+  <text x="60" y="235" font-size="13" font-weight="700" fill="#9a3412" letter-spacing="0.6">
+    DATABRICKS LAKEHOUSE — Unity Catalog · Delta Lake · ADLS Gen2
+  </text>
+
+  <!-- Bronze -->
+  <rect x="70" y="255" width="320" height="135" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="230" y="278" text-anchor="middle" font-size="13" font-weight="700" fill="#78350f">BRONZE</text>
+  <text x="230" y="295" text-anchor="middle" font-size="10" fill="#92400e">Raw ingestion · append-only</text>
+  <text x="85"  y="320" font-size="10" fill="#334155">• Auto Loader from ADLS landing</text>
+  <text x="85"  y="338" font-size="10" fill="#334155">• Schema evolution captured</text>
+  <text x="85"  y="356" font-size="10" fill="#334155">• Lineage to source recorded</text>
+  <text x="85"  y="374" font-size="10" fill="#334155">• Retention: 24 months</text>
+
+  <!-- Silver -->
+  <rect x="410" y="255" width="320" height="135" rx="6" fill="#e2e8f0" stroke="#94a3b8"/>
+  <text x="570" y="278" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">SILVER</text>
+  <text x="570" y="295" text-anchor="middle" font-size="10" fill="#475569">Conformed · de-duped · typed</text>
+  <text x="425" y="320" font-size="10" fill="#334155">• Standardized role taxonomy</text>
+  <text x="425" y="338" font-size="10" fill="#334155">• SCD Type 2 on dim_employee</text>
+  <text x="425" y="356" font-size="10" fill="#334155">• PII hashed (employee_key surrogate)</text>
+  <text x="425" y="374" font-size="10" fill="#334155">• Delta Live Tables expectations</text>
+
+  <!-- Gold -->
+  <rect x="750" y="255" width="380" height="135" rx="6" fill="#fef9c3" stroke="#eab308"/>
+  <text x="940" y="278" text-anchor="middle" font-size="13" font-weight="700" fill="#713f12">GOLD — wfp_gold schema</text>
+  <text x="940" y="295" text-anchor="middle" font-size="10" fill="#854d0e">Semantic layer · k-anonymity ≥ 10</text>
+  <text x="765" y="320" font-size="10" fill="#334155">• fact_headcount_snapshot_monthly</text>
+  <text x="765" y="338" font-size="10" fill="#334155">• fact_attrition_event · fact_workforce_gap_projection</text>
+  <text x="765" y="356" font-size="10" fill="#334155">• vw_attrition_rate · vw_workforce_gap (k≥10)</text>
+  <text x="765" y="374" font-size="10" fill="#334155">• Only surface exposed to downstream consumers</text>
+
+  <!-- arrows bronze->silver->gold -->
+  <path d="M 390 322 L 410 322" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 730 322 L 750 322" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- ML branch from silver -->
+  <rect x="425" y="412" width="305" height="80" rx="6" fill="#ede9fe" stroke="#8b5cf6"/>
+  <text x="578" y="435" text-anchor="middle" font-size="12" font-weight="700" fill="#5b21b6">ML PIPELINE</text>
+  <text x="578" y="453" text-anchor="middle" font-size="10" fill="#6d28d9">scikit-learn · MLflow · Workflows</text>
+  <text x="440" y="472" font-size="10" fill="#334155">• Feature Builder → Operational Burnout Index</text>
+  <text x="440" y="487" font-size="10" fill="#334155">• Gradient Boosting · monthly retrain · model registry</text>
+  <path d="M 578 390 L 578 412" stroke="#8b5cf6" stroke-width="2" fill="none" marker-end="url(#arrow_v)"/>
+  <path d="M 730 452 L 760 452 L 760 390" stroke="#8b5cf6" stroke-width="2" fill="none" marker-end="url(#arrow_v)"/>
+
+  <!-- ============================ LAYER 3: CONSUMPTION ============================ -->
+  <rect x="40" y="515" width="1120" height="155" rx="8" fill="#ecfdf5" stroke="#86efac" stroke-width="1"/>
+  <text x="60" y="540" font-size="13" font-weight="700" fill="#166534" letter-spacing="0.6">CONSUMPTION SURFACES</text>
+
+  <!-- Power BI -->
+  <rect x="70" y="555" width="320" height="100" rx="6" fill="#ffffff" stroke="#22c55e"/>
+  <text x="230" y="580" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">📊  Power BI Premium</text>
+  <text x="85"  y="603" font-size="10" fill="#334155">• Direct Lake on wfp_gold tables</text>
+  <text x="85"  y="619" font-size="10" fill="#334155">• Executive · HRBP · Workforce Planning reports</text>
+  <text x="85"  y="635" font-size="10" fill="#334155">• Row-level &amp; object-level security via AAD</text>
+  <text x="85"  y="651" font-size="10" fill="#334155">• Automatic page refresh · DAX semantic layer</text>
+
+  <!-- Copilot Studio agent -->
+  <rect x="410" y="555" width="320" height="100" rx="6" fill="#ffffff" stroke="#22c55e"/>
+  <text x="570" y="580" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">🤖  Copilot Studio Agent (in Teams)</text>
+  <text x="425" y="603" font-size="10" fill="#334155">• WorkforceIntelligenceAgent · GPT-4o</text>
+  <text x="425" y="619" font-size="10" fill="#334155">• Power Automate → Databricks SQL Warehouse</text>
+  <text x="425" y="635" font-size="10" fill="#334155">• Allow-listed KPIs · k≥10 guard at view level</text>
+  <text x="425" y="651" font-size="10" fill="#334155">• GDPR · Ley 19.628 · DPDP · POPIA compliant</text>
+
+  <!-- Power Apps -->
+  <rect x="750" y="555" width="380" height="100" rx="6" fill="#ffffff" stroke="#22c55e"/>
+  <text x="940" y="580" text-anchor="middle" font-size="13" font-weight="700" fill="#14532d">📝  Power Apps + Power Automate</text>
+  <text x="765" y="603" font-size="10" fill="#334155">• Retention action workflow (90-day playbook trigger)</text>
+  <text x="765" y="619" font-size="10" fill="#334155">• Requisition write-back from gap projection alerts</text>
+  <text x="765" y="635" font-size="10" fill="#334155">• HRBP front-end for managing pipeline arrivals</text>
+  <text x="765" y="651" font-size="10" fill="#334155">• Approvals routed via Teams adaptive cards</text>
+
+  <!-- arrows gold -> consumption -->
+  <path d="M 230 410 L 230 555" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#arrow_v)" stroke-dasharray="4,3"/>
+  <path d="M 570 492 L 570 555" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#arrow_v)" stroke-dasharray="4,3"/>
+  <path d="M 940 410 L 940 555" stroke="#16a34a" stroke-width="2" fill="none" marker-end="url(#arrow_v)" stroke-dasharray="4,3"/>
+
+  <!-- Source -> Bronze arrow -->
+  <path d="M 600 178 L 600 250" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow_v)"/>
+
+  <!-- Governance side-bar -->
+  <rect x="40" y="690" width="1120" height="24" rx="4" fill="#fef2f2" stroke="#fecaca"/>
+  <text x="600" y="707" text-anchor="middle" font-size="11" font-weight="600" fill="#991b1b">
+    🔒  Governance &amp; observability: Unity Catalog lineage · MLflow drift monitoring · Azure Monitor audit log · DLP on Power Automate environment
+  </text>
+
+  <!-- Arrow defs -->
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow_v" markerWidth="10" markerHeight="10" refX="3" refY="9" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L6,0 L3,9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+</svg>

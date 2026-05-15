@@ -1,0 +1,378 @@
+// ==========================================================================
+// DAX Measure Library — Global Workforce Productivity & Analytics Framework
+// ==========================================================================
+//
+// Conventions:
+//   - Measures live in a single virtual table `_Measures` for usability.
+//   - Numeric formatting is set in the model, not in the measure body.
+//   - Every measure that takes >50ms in cold cache has a comment with the
+//     reason it cannot be pre-aggregated (rare — most are pushed down).
+//   - Variables are used aggressively to avoid recomputation and to make
+//     code-review trivial. Same discipline used in the NotCo SAP MRP
+//     analytical rebuild.
+//
+// Section index:
+//   1. Headcount (point-in-time and rolling)
+//   2. Hires & exits
+//   3. Voluntary attrition rate (multiple windows)
+//   4. Absenteeism rate
+//   5. Operational Burnout Index aggregations
+//   6. Pay equity
+//   7. Workforce planning gap projection (MRP-style)
+//   8. Service level on critical roles
+//   9. Helper measures for selected period / scope
+//
+// ==========================================================================
+
+
+// --------------------------------------------------------------------------
+// 1. HEADCOUNT
+// --------------------------------------------------------------------------
+
+// Point-in-time active headcount at the latest snapshot in context.
+[Headcount Active] =
+VAR LastSnapshot =
+    CALCULATE(
+        MAX( fact_headcount_snapshot_monthly[snapshot_date_key] ),
+        REMOVEFILTERS( dim_date[Date] )         -- respect hub/role filters,
+                                                -- but always evaluate at the
+                                                -- *latest* date in the model
+    )
+RETURN
+    CALCULATE(
+        SUM( fact_headcount_snapshot_monthly[headcount_unit] ),
+        fact_headcount_snapshot_monthly[snapshot_date_key] = LastSnapshot,
+        fact_headcount_snapshot_monthly[is_active_flag]    = 1
+    )
+
+
+// Headcount at end of the period currently in filter context (respects the
+// date filter — used when the user is slicing by month/quarter/year).
+[Headcount End of Period] =
+CALCULATE(
+    SUM( fact_headcount_snapshot_monthly[headcount_unit] ),
+    LASTNONBLANK(
+        dim_date[Date],
+        CALCULATE( SUM( fact_headcount_snapshot_monthly[headcount_unit] ) )
+    ),
+    fact_headcount_snapshot_monthly[is_active_flag] = 1
+)
+
+
+// Trailing 3-month average headcount — the rolling KPI executives expect.
+// Used as the *denominator* of every rate measure below.
+[Headcount Rolling 3M Avg] =
+VAR MaxDate = MAX( dim_date[Date] )
+VAR StartWindow = EDATE( MaxDate, -2 )           -- 3 month-ends inclusive
+RETURN
+    AVERAGEX(
+        FILTER(
+            VALUES( dim_date[MonthEndDate] ),
+            dim_date[MonthEndDate] >= StartWindow
+            && dim_date[MonthEndDate] <= MaxDate
+        ),
+        CALCULATE(
+            SUM( fact_headcount_snapshot_monthly[headcount_unit] ),
+            fact_headcount_snapshot_monthly[is_active_flag] = 1,
+            dim_date[Date] = EARLIER( dim_date[MonthEndDate] )
+        )
+    )
+
+
+// Trailing 12-month average headcount — used for annual rate denominators.
+[Headcount Rolling 12M Avg] =
+VAR MaxDate = MAX( dim_date[Date] )
+VAR StartWindow = EDATE( MaxDate, -11 )
+RETURN
+    AVERAGEX(
+        FILTER(
+            VALUES( dim_date[MonthEndDate] ),
+            dim_date[MonthEndDate] >= StartWindow
+            && dim_date[MonthEndDate] <= MaxDate
+        ),
+        CALCULATE(
+            SUM( fact_headcount_snapshot_monthly[headcount_unit] ),
+            fact_headcount_snapshot_monthly[is_active_flag] = 1,
+            dim_date[Date] = EARLIER( dim_date[MonthEndDate] )
+        )
+    )
+
+
+// --------------------------------------------------------------------------
+// 2. HIRES & EXITS (read from the event stream)
+// --------------------------------------------------------------------------
+
+[Hires Current Period] =
+CALCULATE(
+    COUNTROWS( fact_attrition_event ),          -- shared event fact: type=hire
+    fact_attrition_event[event_type] = "HIRE"
+)
+
+[Exits Current Period] =
+CALCULATE(
+    COUNTROWS( fact_attrition_event ),
+    fact_attrition_event[event_type] = "EXIT"
+)
+
+[Voluntary Exits Current Period] =
+CALCULATE(
+    COUNTROWS( fact_attrition_event ),
+    fact_attrition_event[event_type]        = "EXIT",
+    fact_attrition_event[is_voluntary_flag] = 1
+)
+
+
+// --------------------------------------------------------------------------
+// 3. VOLUNTARY ATTRITION RATE
+// --------------------------------------------------------------------------
+
+// Annualized voluntary attrition rate over the trailing 12 months.
+// This is the executive-grade number that appears on the landing page.
+[Voluntary Attrition Rate L12M] =
+VAR MaxDate     = MAX( dim_date[Date] )
+VAR StartWindow = EDATE( MaxDate, -11 )
+VAR ExitsL12M =
+    CALCULATE(
+        COUNTROWS( fact_attrition_event ),
+        fact_attrition_event[event_type]        = "EXIT",
+        fact_attrition_event[is_voluntary_flag] = 1,
+        DATESBETWEEN( dim_date[Date], StartWindow, MaxDate )
+    )
+VAR DenominatorHC = [Headcount Rolling 12M Avg]
+RETURN
+    DIVIDE( ExitsL12M, DenominatorHC )
+
+
+// Trailing 3-month *annualized* voluntary attrition rate — leading indicator.
+// Annualization factor is 4 because we're projecting a 3-month rate to 12.
+[Voluntary Attrition Rate L3M Annualized] =
+VAR MaxDate     = MAX( dim_date[Date] )
+VAR StartWindow = EDATE( MaxDate, -2 )
+VAR ExitsL3M =
+    CALCULATE(
+        COUNTROWS( fact_attrition_event ),
+        fact_attrition_event[event_type]        = "EXIT",
+        fact_attrition_event[is_voluntary_flag] = 1,
+        DATESBETWEEN( dim_date[Date], StartWindow, MaxDate )
+    )
+VAR DenominatorHC = [Headcount Rolling 3M Avg]
+RETURN
+    DIVIDE( ExitsL3M, DenominatorHC ) * 4
+
+
+// Regrettable attrition only — strips out role-eliminations, retirements,
+// and other non-actionable categories.
+[Regrettable Attrition Rate L12M] =
+VAR MaxDate     = MAX( dim_date[Date] )
+VAR StartWindow = EDATE( MaxDate, -11 )
+VAR ExitsL12M =
+    CALCULATE(
+        COUNTROWS( fact_attrition_event ),
+        fact_attrition_event[event_type]              = "EXIT",
+        fact_attrition_event[is_voluntary_flag]       = 1,
+        dim_attrition_reason[is_regrettable_flag]     = 1,
+        DATESBETWEEN( dim_date[Date], StartWindow, MaxDate )
+    )
+RETURN
+    DIVIDE( ExitsL12M, [Headcount Rolling 12M Avg] )
+
+
+// --------------------------------------------------------------------------
+// 4. ABSENTEEISM RATE
+// --------------------------------------------------------------------------
+
+// Total absent days in context divided by total scheduled working days.
+// Scheduled days computed via dim_date.is_workday_by_hub × headcount.
+[Absenteeism Rate] =
+VAR AbsentDays =
+    SUMX(
+        fact_headcount_snapshot_monthly,
+        fact_headcount_snapshot_monthly[absent_days_month]
+    )
+VAR ScheduledDays =
+    SUMX(
+        fact_headcount_snapshot_monthly,
+        VAR HubCode = RELATED( dim_hub[hub_code] )
+        VAR WorkdaysInMonth =
+            CALCULATE(
+                COUNTROWS( dim_date ),
+                dim_date[is_workday_by_hub_] & HubCode = TRUE   -- adapt to model
+            )
+        RETURN
+            fact_headcount_snapshot_monthly[headcount_unit] * WorkdaysInMonth
+    )
+RETURN
+    DIVIDE( AbsentDays, ScheduledDays )
+
+
+// --------------------------------------------------------------------------
+// 5. OPERATIONAL BURNOUT INDEX
+// --------------------------------------------------------------------------
+
+// OBI = overtime hours / engagement score (see src/ml_models/features.py).
+// Power BI exposes the *median* and the *9th decile* — never an individual.
+// k-anonymity guard: blanks the measure if active headcount in slice < 10.
+[OBI Median] =
+VAR HC = [Headcount Active]
+VAR ResultIfSafe =
+    MEDIANX(
+        fact_headcount_snapshot_monthly,
+        DIVIDE(
+            fact_headcount_snapshot_monthly[overtime_hours_month],
+            MAX( fact_headcount_snapshot_monthly[engagement_score], 0.5 )
+        )
+    )
+RETURN
+    IF( HC >= 10, ResultIfSafe, BLANK() )
+
+
+[OBI 90th Percentile] =
+VAR HC = [Headcount Active]
+VAR ResultIfSafe =
+    PERCENTILEX.INC(
+        fact_headcount_snapshot_monthly,
+        DIVIDE(
+            fact_headcount_snapshot_monthly[overtime_hours_month],
+            MAX( fact_headcount_snapshot_monthly[engagement_score], 0.5 )
+        ),
+        0.90
+    )
+RETURN
+    IF( HC >= 10, ResultIfSafe, BLANK() )
+
+
+// --------------------------------------------------------------------------
+// 6. PAY EQUITY
+// --------------------------------------------------------------------------
+
+// Share of employees in the current scope whose pay equity ratio is below
+// the 0.90 OECD materiality threshold. Aggregated only.
+[Pay Equity Gap %] =
+VAR HC = [Headcount Active]
+VAR Gap =
+    CALCULATE(
+        COUNTROWS( fact_headcount_snapshot_monthly ),
+        fact_headcount_snapshot_monthly[pay_equity_ratio] < 0.90,
+        fact_headcount_snapshot_monthly[is_active_flag]   = 1
+    )
+RETURN
+    IF( HC >= 10, DIVIDE( Gap, HC ), BLANK() )
+
+
+// --------------------------------------------------------------------------
+// 7. WORKFORCE PLANNING GAP PROJECTION  (the MRP measure)
+// --------------------------------------------------------------------------
+//
+// G(r,h,t) = D(r,h,t) + S(r,h) − [H(r,h) − A_pred(r,h) + P(r,h)]
+//
+// Where A_pred is the SUM of ML-predicted attrition probabilities over the
+// employees in scope — i.e. the model's expected-value contribution to the
+// reorder-point calculation defined in docs/mrp-analogy.md.
+//
+// All four components live as columns in fact_workforce_gap_projection,
+// pre-computed by the Databricks pipeline. The DAX measure just sums.
+// --------------------------------------------------------------------------
+
+[Demanded Headcount] =
+SUM( fact_workforce_gap_projection[demanded_headcount] )
+
+[Current Headcount (Projection Fact)] =
+SUM( fact_workforce_gap_projection[current_headcount] )
+
+[Expected Attrition (ML)] =
+SUM( fact_workforce_gap_projection[expected_attrition_count] )
+
+[Pipeline Arrivals] =
+SUM( fact_workforce_gap_projection[pipeline_arrivals_count] )
+
+[Safety Stock Target] =
+SUM( fact_workforce_gap_projection[safety_stock_target] )
+
+
+// The headline measure: positive value = workforce stockout at the horizon.
+[Projected Workforce Gap] =
+[Demanded Headcount]
+    + [Safety Stock Target]
+    - ( [Current Headcount (Projection Fact)]
+        - [Expected Attrition (ML)]
+        + [Pipeline Arrivals] )
+
+
+// Same as above, but normalized to a percentage of demand — useful when
+// comparing roles of very different headcount magnitudes.
+[Projected Workforce Gap %] =
+DIVIDE(
+    [Projected Workforce Gap],
+    [Demanded Headcount]
+)
+
+
+// Reorder-point flag: TRUE when the gap at horizon T is positive AND
+// today is within lead-time-months of the horizon — i.e. it is too late
+// to *not* be hiring already.
+[Reorder Point Triggered Flag] =
+VAR GapAtHorizon = [Projected Workforce Gap]
+VAR LeadMonths   = SELECTEDVALUE( dim_role[lead_time_months] )
+VAR HorizonDate  = SELECTEDVALUE( dim_date[Date] )      -- target_date dim
+VAR Today        = TODAY()
+VAR MonthsToHorizon = DATEDIFF( Today, HorizonDate, MONTH )
+RETURN
+    IF(
+        GapAtHorizon > 0 && MonthsToHorizon <= LeadMonths,
+        1,
+        0
+    )
+
+
+// --------------------------------------------------------------------------
+// 8. SERVICE LEVEL ON CRITICAL ROLES
+// --------------------------------------------------------------------------
+//
+//   SL_r = 1 − Σ max(0, gap) / Σ demand
+//
+// This is the single number the COO and VP People should argue over.
+// Computed only for roles flagged as Critical.
+// --------------------------------------------------------------------------
+
+[Service Level Critical Roles] =
+VAR CriticalDemand =
+    CALCULATE(
+        [Demanded Headcount],
+        dim_role[criticality] = "Critical"
+    )
+VAR CriticalGap =
+    CALCULATE(
+        SUMX(
+            fact_workforce_gap_projection,
+            VAR g = fact_workforce_gap_projection[projected_gap]
+            RETURN IF( g > 0, g, 0 )
+        ),
+        dim_role[criticality] = "Critical"
+    )
+RETURN
+    1 - DIVIDE( CriticalGap, CriticalDemand )
+
+
+// --------------------------------------------------------------------------
+// 9. HELPERS
+// --------------------------------------------------------------------------
+
+[Reporting As Of] =
+FORMAT( MAX( fact_headcount_snapshot_monthly[snapshot_date_key] ), "yyyy-MM-dd" )
+
+[Selected Hub Scope] =
+VAR SelectedHubs = VALUES( dim_hub[hub_code] )
+RETURN
+    IF(
+        COUNTROWS( SelectedHubs ) = COUNTROWS( ALL( dim_hub[hub_code] ) ),
+        "Global (all hubs)",
+        CONCATENATEX( SelectedHubs, dim_hub[hub_code], ", " )
+    )
+
+// k-anonymity guard you can wrap around any other measure in compositions.
+// Returns the underlying measure value only if active HC >= 10 in scope.
+[HC Guard] = IF( [Headcount Active] >= 10, 1, BLANK() )
+
+// ==========================================================================
+// END OF MEASURE LIBRARY
+// ==========================================================================
